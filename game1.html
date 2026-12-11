@@ -1,0 +1,1036 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <title>Спецназ — Камера за Прицілом і Тактичний ШІ</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #0b0f17;
+            color: #f8fafc;
+            font-family: Arial, sans-serif;
+        }
+
+        #hud {
+            position: fixed;
+            top: 12px;
+            left: 12px;
+            background: rgba(15, 23, 42, 0.92);
+            padding: 10px 14px;
+            border-radius: 8px;
+            border: 1px solid #38bdf8;
+            font-size: 13px;
+            z-index: 10;
+            line-height: 1.5;
+            max-width: 470px;
+        }
+
+        .stance-tag {
+            color: #00e676;
+            font-weight: bold;
+        }
+
+        .mode-4d {
+            color: #c084fc;
+            font-weight: bold;
+        }
+
+        button.hud-btn {
+            margin-top: 6px;
+            margin-right: 6px;
+            padding: 6px 11px;
+            background: #1e293b;
+            color: #f8fafc;
+            border: 1px solid #8b5cf6;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 12px;
+            font-weight: bold;
+        }
+
+            button.hud-btn:hover {
+                background: #8b5cf6;
+                color: #fff;
+            }
+
+        #restart-btn {
+            display: none;
+            margin-top: 8px;
+            padding: 6px 12px;
+            background: #dc2626;
+            color: #fff;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        a {
+            color: #00e676;
+            text-decoration: none;
+            display: inline-block;
+            margin-top: 6px;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="hud">
+        <div>
+            <b>Спецназ</b> | HP: <b id="hp">100</b> | Очки: <b id="score">0</b> |
+            <span id="stance" class="stance-tag">СТОЯЧИ</span>
+        </div>
+        <div>4D-режим: <span id="mode4d" class="mode-4d">УВІМК</span> (<b>T</b> або кнопка)</div>
+        <div><b>WASD</b> — рух | <b>C / Ctrl</b> — присісти (CJ) | <b>Пробіл</b> — стрибок | <b>Миша + ЛКМ</b> — приціл і вогонь</div>
+        <button class="hud-btn" onclick="toggle4D()">Перемкнути 4D-проєкцію (T)</button>
+        <button id="restart-btn" onclick="restartGame()">Почати заново</button><br>
+        <a href="index.html">← Назад до меню</a>
+    </div>
+
+    <script src="three.min.js"></script>
+    <script>
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x11182c);
+        scene.fog = new THREE.FogExp2(0x11182c, 0.012);
+
+        const camera = new THREE.PerspectiveCamera(
+        62,
+        window.innerWidth / window.innerHeight,
+        0.1,
+        160
+        );
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        document.body.appendChild(renderer.domElement);
+
+        scene.add(new THREE.AmbientLight(0xdbeafe, 0.75));
+        const dirLight = new THREE.DirectionalLight(0xffe4b5, 1.15);
+        dirLight.position.set(16, 28, 14);
+        dirLight.castShadow = true;
+        scene.add(dirLight);
+
+        const rimLight = new THREE.PointLight(0x38bdf8, 0.9, 45);
+        rimLight.position.set(-14, 7, -12);
+        scene.add(rimLight);
+
+        const warmLight = new THREE.PointLight(0xf59e0b, 0.9, 45);
+        warmLight.position.set(14, 7, 6);
+        scene.add(warmLight);
+
+        // --- ОБЛИЧЧЯ ДЛЯ КУБІЧНИХ ПЕРСОНАЖІВ ---
+        function createFaceTexture(role) {
+        const c = document.createElement("canvas");
+        c.width = 128;
+        c.height = 128;
+        const g = c.getContext("2d");
+
+        if (role === "swat") {
+        g.fillStyle = "#1e293b";
+        g.fillRect(0, 0, 128, 128);
+        g.fillStyle = "#0f172a";
+        g.fillRect(0, 0, 128, 34);
+        g.fillStyle = "#38bdf8";
+        g.fillRect(22, 48, 30, 18);
+        g.fillRect(76, 48, 30, 18);
+        g.fillStyle = "#ffffff";
+        g.fillRect(27, 52, 8, 6);
+        g.fillRect(81, 52, 8, 6);
+        g.fillStyle = "#475569";
+        g.fillRect(36, 84, 56, 18);
+        g.fillStyle = "#0f172a";
+        g.fillRect(44, 91, 40, 4);
+        } else {
+        g.fillStyle = "#e0a97d";
+        g.fillRect(0, 0, 128, 128);
+        g.fillStyle = "#450a0a";
+        g.fillRect(0, 0, 128, 32);
+        g.fillStyle = "#1c1917";
+        g.fillRect(20, 42, 34, 9);
+        g.fillRect(74, 42, 34, 9);
+        g.fillStyle = "#ffffff";
+        g.fillRect(24, 53, 26, 14);
+        g.fillRect(78, 53, 26, 14);
+        g.fillStyle = "#dc2626";
+        g.fillRect(33, 56, 10, 9);
+        g.fillRect(85, 56, 10, 9);
+        g.fillStyle = "#292524";
+        g.fillRect(16, 78, 96, 50);
+        g.fillStyle = "#7f1d1d";
+        g.fillRect(42, 86, 44, 8);
+        }
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.magFilter = THREE.NearestFilter;
+        tex.minFilter = THREE.LinearFilter;
+        return tex;
+        }
+
+        const swatFaceTex = createFaceTexture("swat");
+        const enemyFaceTex = createFaceTexture("terrorist");
+
+        // --- 4D ТЕСЕРАКТ ---
+        let mode4DEnabled = true;
+
+        const tesseractVertices4D = [];
+        for (let i = 0; i < 16; i++) {
+        tesseractVertices4D.push([
+        (i & 1) ? 1 : -1,
+        (i & 2) ? 1 : -1,
+        (i & 4) ? 1 : -1,
+        (i & 8) ? 1 : -1
+        ]);
+        }
+
+        const tesseractEdges = [];
+        for (let i = 0; i < 16; i++) {
+        for (let j = i + 1; j < 16; j++) {
+        const diff = i ^ j;
+        if (diff && (diff & (diff - 1)) === 0) {
+        tesseractEdges.push([i, j]);
+        }
+        }
+        }
+
+        function rotate4D(v, angleXW, angleYW, angleZW) {
+        let [x, y, z, w] = v;
+        let nx = x * Math.cos(angleXW) - w * Math.sin(angleXW);
+        let nw = x * Math.sin(angleXW) + w * Math.cos(angleXW);
+        x = nx; w = nw;
+
+        let ny = y * Math.cos(angleYW) - w * Math.sin(angleYW);
+        nw = y * Math.sin(angleYW) + w * Math.cos(angleYW);
+        y = ny; w = nw;
+
+        let nz = z * Math.cos(angleZW) - w * Math.sin(angleZW);
+        nw = z * Math.sin(angleZW) + w * Math.cos(angleZW);
+        z = nz; w = nw;
+
+        return [x, y, z, w];
+        }
+
+        function project4Dto3D(v4, scale = 2.0, wDistance = 3.0) {
+        const [x, y, z, w] = v4;
+        const factor = wDistance / Math.max(0.8, wDistance - w);
+        return new THREE.Vector3(
+        x * factor * scale,
+        y * factor * scale,
+        z * factor * scale
+        );
+        }
+
+        const tesseractGroup = new THREE.Group();
+        tesseractGroup.position.set(0, 5.4, -17);
+        scene.add(tesseractGroup);
+
+        const edgeLineMat = new THREE.LineBasicMaterial({ color: 0xe879f9 });
+        const edgeMeshes = [];
+
+        for (let k = 0; k < tesseractEdges.length; k++) {
+        const geom = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(),
+        new THREE.Vector3()
+        ]);
+        const line = new THREE.Line(geom, edgeLineMat);
+        tesseractGroup.add(line);
+        edgeMeshes.push(line);
+        }
+
+        // --- МАПІНГ ---
+        const mapGroup = new THREE.Group();
+        scene.add(mapGroup);
+
+        const floor = new THREE.Mesh(
+        new THREE.BoxGeometry(56, 1, 56),
+        new THREE.MeshStandardMaterial({ color: 0x24344d, roughness: 0.78 })
+        );
+        floor.position.y = -0.5;
+        floor.receiveShadow = true;
+        mapGroup.add(floor);
+
+        const grid = new THREE.GridHelper(56, 28, 0x38bdf8, 0x334155);
+        grid.position.y = 0.01;
+        mapGroup.add(grid);
+
+        const wallMat   = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.65 });
+        const crateMat  = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.72 });
+        const coverMat  = new THREE.MeshStandardMaterial({ color: 0x0d9488, roughness: 0.65 });
+        const pillarMat = new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.55 });
+        const beamMat   = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.55 });
+
+        const obstaclesSpec = [
+        { x: 0,   z: -28, w: 56, h: 4.5, bottomY: 0, d: 1,   mat: wallMat, blocksSight: true },
+        { x: 0,   z: 28,  w: 56, h: 4.5, bottomY: 0, d: 1,   mat: wallMat, blocksSight: true },
+        { x: -28, z: 0,   w: 1,  h: 4.5, bottomY: 0, d: 56,  mat: wallMat, blocksSight: true },
+        { x: 28,  z: 0,   w: 1,  h: 4.5, bottomY: 0, d: 56,  mat: wallMat, blocksSight: true },
+
+        { x: -8,  z: 8,   w: 4.2, h: 1.25, bottomY: 0, d: 1.6, mat: crateMat, blocksSight: false },
+        { x: 7,   z: 5,   w: 4.2, h: 1.25, bottomY: 0, d: 1.6, mat: coverMat, blocksSight: false },
+        { x: -2,  z: -2,  w: 5.0, h: 1.25, bottomY: 0, d: 1.6, mat: crateMat, blocksSight: false },
+        { x: 12,  z: -8,  w: 3.8, h: 1.25, bottomY: 0, d: 1.6, mat: coverMat, blocksSight: false },
+
+        { x: -14, z: -6,  w: 2.3, h: 4.2, bottomY: 0, d: 2.3, mat: pillarMat, blocksSight: true },
+        { x: 14,  z: 10,  w: 2.3, h: 4.2, bottomY: 0, d: 2.3, mat: pillarMat, blocksSight: true },
+        { x: -15, z: 12,  w: 3.2, h: 3.6, bottomY: 0, d: 1.4, mat: wallMat,   blocksSight: true },
+
+        { x: -7,  z: -13, w: 5.2, h: 2.1, bottomY: 1.25, d: 1.5, mat: beamMat, blocksSight: false },
+        { x: 6,   z: -13, w: 5.2, h: 2.1, bottomY: 1.25, d: 1.5, mat: beamMat, blocksSight: false }
+        ];
+
+        const obstacles = [];
+
+        for (let spec of obstaclesSpec) {
+        const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(spec.w, spec.h, spec.d),
+        spec.mat
+        );
+        mesh.position.set(spec.x, spec.bottomY + spec.h / 2, spec.z);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        mapGroup.add(mesh);
+
+        obstacles.push({
+        minX: spec.x - spec.w / 2,
+        maxX: spec.x + spec.w / 2,
+        minZ: spec.z - spec.d / 2,
+        maxZ: spec.z + spec.d / 2,
+        bottomY: spec.bottomY,
+        topY: spec.bottomY + spec.h,
+        blocksSight: spec.blocksSight
+        });
+        }
+
+        const beacons4D = [];
+        const beaconColors = [0x38bdf8, 0xf59e0b, 0x10b981, 0xf43f5e];
+        const cornerCoords = [[-18, -18], [18, -18], [-18, 18], [18, 18]];
+        cornerCoords.forEach(([lx, lz], idx) => {
+        const pole = new THREE.Mesh(
+        new THREE.BoxGeometry(0.36, 5, 0.36),
+        new THREE.MeshStandardMaterial({ color: 0x334155 })
+        );
+        pole.position.set(lx, 2.5, lz);
+        mapGroup.add(pole);
+
+        const bulb = new THREE.Mesh(
+        new THREE.BoxGeometry(0.7, 0.7, 0.7),
+        new THREE.MeshBasicMaterial({ color: beaconColors[idx % beaconColors.length] })
+        );
+        bulb.position.set(lx, 5.2, lz);
+        mapGroup.add(bulb);
+        beacons4D.push({ bulb, baseY: 5.2, phase: idx * 1.4 });
+        });
+
+        // --- КУБІЧНИЙ БІЄЦЬ ---
+        function createCubicSoldier(palette, faceTex) {
+        const root = new THREE.Group();
+        const pivot = new THREE.Group();
+        const bodyGroup = new THREE.Group();
+        pivot.add(bodyGroup);
+        root.add(pivot);
+
+        const sideHeadMat = new THREE.MeshStandardMaterial({ color: palette.head, roughness: 0.5 });
+        const frontHeadMat = new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.45 });
+        const headMaterials = [
+        sideHeadMat,
+        sideHeadMat,
+        sideHeadMat,
+        sideHeadMat,
+        frontHeadMat,
+        sideHeadMat
+        ];
+
+        const bodyMat = new THREE.MeshStandardMaterial({ color: palette.body, roughness: 0.55 });
+        const limbMat = new THREE.MeshStandardMaterial({ color: palette.limbs, roughness: 0.65 });
+        const gunMat  = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.45, roughness: 0.3 });
+
+        const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.85, 0.34), limbMat);
+        leftLeg.position.set(-0.22, 0.425, 0);
+        leftLeg.castShadow = true;
+
+        const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.85, 0.34), limbMat);
+        rightLeg.position.set(0.22, 0.425, 0);
+        rightLeg.castShadow = true;
+
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.95, 0.48), bodyMat);
+        torso.position.set(0, 1.325, 0);
+        torso.castShadow = true;
+
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.68, 0.68), headMaterials);
+        head.position.set(0, 2.13, 0);
+        head.castShadow = true;
+
+        const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.72, 0.26), limbMat);
+        leftArm.position.set(-0.56, 1.35, 0.18);
+        leftArm.rotation.x = 0.6;
+        leftArm.castShadow = true;
+
+        const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.72, 0.26), limbMat);
+        rightArm.position.set(0.56, 1.35, 0.14);
+        rightArm.rotation.x = 0.75;
+        rightArm.castShadow = true;
+
+        const gunGroup = new THREE.Group();
+        const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 0.75), gunMat);
+        const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.55), gunMat);
+        barrel.position.set(0, 0.04, 0.6);
+        gunGroup.add(receiver, barrel);
+        gunGroup.position.set(0.32, 1.32, 0.45);
+        gunGroup.traverse((obj) => { if (obj.isMesh) obj.castShadow = true; });
+
+        bodyGroup.add(leftLeg, rightLeg, torso, head, leftArm, rightArm, gunGroup);
+
+        return {
+        root,
+        pivot,
+        bodyGroup,
+        parts: { leftLeg, rightLeg, head, gunGroup }
+        };
+        }
+
+        // --- ГРАВЕЦЬ ---
+        const playerRig = createCubicSoldier({
+        head: 0x1e293b,
+        body: 0x0284c7,
+        limbs: 0x0f172a
+        }, swatFaceTex);
+        playerRig.root.position.set(0, 0, 17);
+        scene.add(playerRig.root);
+
+        const player = {
+        hp: 100,
+        walkSpeed: 0.17,
+        crouchSpeed: 0.105,
+        vy: 0,
+        onGround: true,
+        crouching: false,
+        crouchFactor: 0,
+        radius: 0.48,
+        walkPhase: 0
+        };
+
+        const aimMarker = new THREE.Mesh(
+        new THREE.RingGeometry(0.25, 0.42, 20),
+        new THREE.MeshBasicMaterial({ color: 0x00e676, side: THREE.DoubleSide })
+        );
+        aimMarker.rotation.x = -Math.PI / 2;
+        aimMarker.position.y = 0.04;
+        scene.add(aimMarker);
+
+        // --- ТАКТИЧНИЙ ШІ (КОЖЕН ТРИМАЄ СВІЙ СЕКТОР, НЕ ЗБІГАЄТЬСЯ "М'ЯСОМ" НА ГРАВЦЯ) ---
+        const enemies = [];
+        const enemyConfigs = [
+        { anchorX: -10, anchorZ: -2,  points: [[-12, -2], [-8, -2]],  hp: 40 },
+        { anchorX: 9,   anchorZ: -5,  points: [[6, -5], [11, -5]],    hp: 40 },
+        { anchorX: 0,   anchorZ: -17, points: [[-6, -17], [6, -17]],  hp: 50 },
+        { anchorX: -17, anchorZ: 6,   points: [[-17, 2], [-17, 9]],   hp: 40 },
+        { anchorX: 16,  anchorZ: 5,   points: [[16, 1], [16, 8]],     hp: 40 }
+        ];
+
+        function spawnEnemies() {
+        for (let e of enemies) {
+        scene.remove(e.rig.root);
+        scene.remove(e.alertBadge);
+        }
+        enemies.length = 0;
+
+        for (let cfg of enemyConfigs) {
+        const rig = createCubicSoldier({
+        head: 0x991b1b,
+        body: 0xef4444,
+        limbs: 0x27272a
+        }, enemyFaceTex);
+        const startPt = cfg.points[0];
+        rig.root.position.set(startPt[0], 0, startPt[1]);
+        scene.add(rig.root);
+
+        const badge = new THREE.Mesh(
+        new THREE.BoxGeometry(0.28, 0.28, 0.28),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15, visible: false })
+        );
+        badge.position.set(startPt[0], 2.75, startPt[1]);
+        scene.add(badge);
+
+        enemies.push({
+        rig,
+        alertBadge: badge,
+        anchorX: cfg.anchorX,
+        anchorZ: cfg.anchorZ,
+        points: cfg.points,
+        pointIndex: 1,
+        hp: cfg.hp,
+        alive: true,
+        falling: false,
+        fallAngle: 0,
+        state: "PATROL",
+        stateTimer: 0,
+        stuckTimer: 0,
+        strafeDir: Math.random() < 0.5 ? -1 : 1,
+        strafeSwitchTimer: 1400 + Math.random() * 1200,
+        lastKnownPos: new THREE.Vector3(startPt[0], 0, startPt[1]),
+        shootTimer: Math.random() * 500,
+        shootInterval: 950,
+        walkPhase: Math.random() * 6
+        });
+        }
+        }
+
+        const keys = {};
+        const playerBullets = [];
+        const enemyBullets = [];
+        let score = 0;
+
+        const raycaster = new THREE.Raycaster();
+        const mouseNDC = new THREE.Vector2();
+        const aimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.15);
+        const aimPoint = new THREE.Vector3(0, 1.15, -6);
+        const smoothCamPos = new THREE.Vector3(0, 11.5, 27);
+        const smoothLookAt = new THREE.Vector3(0, 1.0, 11);
+
+        function toggle4D() {
+        mode4DEnabled = !mode4DEnabled;
+        tesseractGroup.visible = mode4DEnabled;
+        updateHUD();
+        }
+
+        window.addEventListener("keydown", (e) => {
+        keys[e.code] = true;
+        if (e.code === "Space") e.preventDefault();
+        if (e.code === "KeyT") toggle4D();
+        });
+        window.addEventListener("keyup", (e) => keys[e.code] = false);
+
+        window.addEventListener("mousemove", (e) => {
+        mouseNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+        mouseNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+        });
+
+        window.addEventListener("mousedown", (e) => {
+        if (e.button !== 0 || player.hp <= 0) return;
+
+        const shotHeight = player.crouching ? 0.78 : 1.32;
+        const startPos = new THREE.Vector3(
+        playerRig.root.position.x,
+        playerRig.root.position.y + shotHeight,
+        playerRig.root.position.z
+        );
+        const targetPos = new THREE.Vector3(aimPoint.x, startPos.y, aimPoint.z);
+        const dir = targetPos.sub(startPos);
+        if (dir.lengthSq() < 0.0001) dir.set(0, 0, -1);
+        dir.normalize();
+
+        const bullet = new THREE.Mesh(
+        new THREE.SphereGeometry(0.16, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0xfde047 })
+        );
+        bullet.position.copy(startPos).addScaledVector(dir, 1.05);
+        bullet.userData = { vel: dir.multiplyScalar(0.88) };
+
+        scene.add(bullet);
+        playerBullets.push(bullet);
+
+        for (let enemy of enemies) {
+        if (!enemy.alive) continue;
+        const d = enemy.rig.root.position.distanceTo(playerRig.root.position);
+        if (d < 24 && enemy.state === "PATROL") {
+        enemy.state = "SUSPICIOUS";
+        enemy.stateTimer = 2400;
+        enemy.lastKnownPos.copy(playerRig.root.position);
+        }
+        }
+        });
+
+        window.addEventListener("resize", () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        function collidesObstacle(x, z, footY, topY, radius) {
+        for (let ob of obstacles) {
+        if (topY <= ob.bottomY + 0.04 || footY >= ob.topY - 0.04) continue;
+        if (
+        x + radius > ob.minX && x - radius < ob.maxX &&
+        z + radius > ob.minZ && z - radius < ob.maxZ
+        ) {
+        return true;
+        }
+        }
+        return false;
+        }
+
+        function getSupportHeight(x, z, currentFootY, radius) {
+        let supportY = 0;
+        for (let ob of obstacles) {
+        if (ob.bottomY > 0.05) continue;
+        if (
+        x + radius > ob.minX && x - radius < ob.maxX &&
+        z + radius > ob.minZ && z - radius < ob.maxZ
+        ) {
+        if (ob.topY <= currentFootY + 0.35 && ob.topY > supportY) {
+        supportY = ob.topY;
+        }
+        }
+        }
+        return supportY;
+        }
+
+        function hasLineOfSight(fromPos, toPos) {
+        const steps = 16;
+        for (let i = 1; i < steps; i++) {
+        const t = i / steps;
+        const sx = fromPos.x + (toPos.x - fromPos.x) * t;
+        const sz = fromPos.z + (toPos.z - fromPos.z) * t;
+        const sy = 1.1;
+        for (let ob of obstacles) {
+        if (!ob.blocksSight) continue;
+        if (
+        sx >= ob.minX && sx <= ob.maxX &&
+        sz >= ob.minZ && sz <= ob.maxZ &&
+        sy >= ob.bottomY && sy <= ob.topY
+        ) {
+        return false;
+        }
+        }
+        }
+        return true;
+        }
+
+        function animateLimbs(rig, isMoving, phase, crouchFactor) {
+        rig.bodyGroup.position.y = -crouchFactor * 0.65;
+        rig.parts.leftLeg.rotation.x = crouchFactor * -0.85 + (isMoving ? Math.sin(phase) * 0.55 : 0);
+        rig.parts.rightLeg.rotation.x = crouchFactor * -0.85 + (isMoving ? -Math.sin(phase) * 0.55 : 0);
+        rig.parts.leftLeg.position.y = 0.425 + crouchFactor * 0.25;
+        rig.parts.rightLeg.position.y = 0.425 + crouchFactor * 0.25;
+        }
+
+        function updateHUD() {
+        document.getElementById("hp").textContent = Math.max(0, Math.floor(player.hp));
+        document.getElementById("score").textContent = score;
+        const stanceEl = document.getElementById("stance");
+        if (player.crouching) {
+        stanceEl.textContent = "ПРИСІВ (CJ)";
+        stanceEl.style.color = "#38bdf8";
+        } else {
+        stanceEl.textContent = "СТОЯЧИ";
+        stanceEl.style.color = "#00e676";
+        }
+        const modeEl = document.getElementById("mode4d");
+        modeEl.textContent = mode4DEnabled ? "УВІМК" : "ВИМК";
+        modeEl.style.color = mode4DEnabled ? "#c084fc" : "#94a3b8";
+
+        if (player.hp <= 0) {
+        document.getElementById("restart-btn").style.display = "inline-block";
+        }
+        }
+
+        function restartGame() {
+        player.hp = 100;
+        player.vy = 0;
+        player.crouching = false;
+        player.crouchFactor = 0;
+        score = 0;
+        playerRig.root.position.set(0, 0, 17);
+        smoothCamPos.set(0, 11.5, 27);
+        smoothLookAt.set(0, 1.0, 11);
+        playerBullets.forEach(b => scene.remove(b));
+        enemyBullets.forEach(b => scene.remove(b));
+        playerBullets.length = 0;
+        enemyBullets.length = 0;
+        document.getElementById("restart-btn").style.display = "none";
+        spawnEnemies();
+        updateHUD();
+        }
+
+        function smartMoveTowards(pos, targetX, targetZ, speed, radius, footY, topY) {
+        const dx = targetX - pos.x;
+        const dz = targetZ - pos.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 0.2) return false;
+
+        const baseAngle = Math.atan2(dx, dz);
+        const candidateAngles = [0, 0.55, -0.55, 1.05, -1.05, 1.55, -1.55];
+
+        for (let offset of candidateAngles) {
+        const ang = baseAngle + offset;
+        const stepX = Math.sin(ang) * Math.min(speed, dist);
+        const stepZ = Math.cos(ang) * Math.min(speed, dist);
+        const nx = Math.max(-26.5, Math.min(26.5, pos.x + stepX));
+        const nz = Math.max(-26.5, Math.min(26.5, pos.z + stepZ));
+
+        if (!collidesObstacle(nx, nz, footY, topY, radius)) {
+        const movedDist = Math.hypot(nx - pos.x, nz - pos.z);
+        pos.x = nx;
+        pos.z = nz;
+        return movedDist > 0.005;
+        }
+        }
+        return false;
+        }
+
+        function enemyFireAtPlayer(enemy) {
+        const ePos = enemy.rig.root.position;
+        const pPos = playerRig.root.position;
+        const targetY = pPos.y + (player.crouching ? 0.72 : 1.25);
+
+        const start = new THREE.Vector3(ePos.x, ePos.y + 1.25, ePos.z);
+        const target = new THREE.Vector3(pPos.x, targetY, pPos.z);
+        const dir = target.sub(start).normalize();
+
+        const spreadScale = player.crouching ? 0.2 : 0.1;
+        dir.x += (Math.random() - 0.5) * spreadScale;
+        dir.z += (Math.random() - 0.5) * spreadScale;
+        dir.normalize();
+
+        const b = new THREE.Mesh(
+        new THREE.SphereGeometry(0.16, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0xfb7185 })
+        );
+        b.position.copy(start).addScaledVector(dir, 1.05);
+        b.userData = { vel: dir.multiplyScalar(0.48) };
+        scene.add(b);
+        enemyBullets.push(b);
+        }
+
+        function updateTesseract4D(timeSec) {
+        if (!mode4DEnabled) return;
+
+        const angleXW = timeSec * 0.85;
+        const angleYW = timeSec * 0.65;
+        const angleZW = timeSec * 0.45;
+
+        const projected3D = tesseractVertices4D.map((v4) => {
+        const rot = rotate4D(v4, angleXW, angleYW, angleZW);
+        return project4Dto3D(rot, 1.9, 3.0);
+        });
+
+        for (let k = 0; k < tesseractEdges.length; k++) {
+        const [i, j] = tesseractEdges[k];
+        const posAttr = edgeMeshes[k].geometry.attributes.position;
+        posAttr.setXYZ(0, projected3D[i].x, projected3D[i].y, projected3D[i].z);
+        posAttr.setXYZ(1, projected3D[j].x, projected3D[j].y, projected3D[j].z);
+        posAttr.needsUpdate = true;
+        }
+
+        for (let b of beacons4D) {
+        const wWave = Math.sin(timeSec * 2.2 + b.phase);
+        b.bulb.position.y = b.baseY + wWave * 0.35;
+        const s = 1 + wWave * 0.25;
+        b.bulb.scale.set(s, s, s);
+        }
+        }
+
+        let lastTime = performance.now();
+
+        function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min(50, now - lastTime);
+        lastTime = now;
+        const timeSec = now * 0.001;
+
+        updateTesseract4D(timeSec);
+
+        let moving = false;
+        const pPos = playerRig.root.position;
+
+        if (player.hp > 0) {
+        const wantsCrouch = Boolean(keys["KeyC"] || keys["ControlLeft"]);
+        const standingHeight = 2.2;
+        const crouchHeight = 1.12;
+
+        if (!wantsCrouch && player.crouching) {
+        const blockedAbove = collidesObstacle(
+        pPos.x,
+        pPos.z,
+        pPos.y + crouchHeight,
+        pPos.y + standingHeight,
+        player.radius
+        );
+        player.crouching = blockedAbove;
+        } else {
+        player.crouching = wantsCrouch;
+        }
+
+        const targetFactor = player.crouching ? 1 : 0;
+        player.crouchFactor += (targetFactor - player.crouchFactor) * 0.25;
+
+        const currentHeight = standingHeight - (standingHeight - crouchHeight) * player.crouchFactor;
+        const moveSpeed = player.crouching ? player.crouchSpeed : player.walkSpeed;
+
+        let dx = 0;
+        let dz = 0;
+        if (keys["KeyW"] || keys["ArrowUp"]) dz -= 1;
+        if (keys["KeyS"] || keys["ArrowDown"]) dz += 1;
+        if (keys["KeyA"] || keys["ArrowLeft"]) dx -= 1;
+        if (keys["KeyD"] || keys["ArrowRight"]) dx += 1;
+
+        if (dx !== 0 || dz !== 0) {
+        const len = Math.hypot(dx, dz);
+        dx = (dx / len) * moveSpeed;
+        dz = (dz / len) * moveSpeed;
+        moving = true;
+
+        const candX = Math.max(-27, Math.min(27, pPos.x + dx));
+        const candZ = Math.max(-27, Math.min(27, pPos.z + dz));
+
+        const supportX = getSupportHeight(candX, pPos.z, pPos.y, player.radius);
+        if (!collidesObstacle(candX, pPos.z, supportX, supportX + currentHeight, player.radius)) {
+        pPos.x = candX;
+        }
+
+        const supportZ = getSupportHeight(pPos.x, candZ, pPos.y, player.radius);
+        if (!collidesObstacle(pPos.x, candZ, supportZ, supportZ + currentHeight, player.radius)) {
+        pPos.z = candZ;
+        }
+        }
+
+        if (keys["Space"] && player.onGround && !player.crouching) {
+        player.vy = 0.26;
+        player.onGround = false;
+        }
+
+        player.vy -= 0.012;
+        pPos.y += player.vy;
+
+        const groundY = getSupportHeight(pPos.x, pPos.z, pPos.y + 0.05, player.radius);
+        if (pPos.y <= groundY && player.vy <= 0) {
+        pPos.y = groundY;
+        player.vy = 0;
+        player.onGround = true;
+        }
+
+        if (moving) player.walkPhase += player.crouching ? 0.14 : 0.22;
+        animateLimbs(playerRig, moving, player.walkPhase, player.crouchFactor);
+        updateHUD();
+
+        aimPlane.constant = -(pPos.y + (player.crouching ? 0.75 : 1.25));
+        raycaster.setFromCamera(mouseNDC, camera);
+        if (raycaster.ray.intersectPlane(aimPlane, aimPoint)) {
+        aimMarker.position.set(aimPoint.x, pPos.y + 0.04, aimPoint.z);
+        const adx = aimPoint.x - pPos.x;
+        const adz = aimPoint.z - pPos.z;
+        playerRig.root.rotation.y = Math.atan2(adx, adz);
+        }
+        }
+
+        // --- ТАКТИЧНИЙ ШІ: КОЖЕН БІЄЦЬ ТРИМАЄ СВІЙ СЕКТОР І НЕ ЛЕТИТЬ НАТОВПОМ В ОДНУ ТОЧКУ ---
+        const detectionRadius = player.crouching ? 15.5 : 23.5;
+
+        for (let e of enemies) {
+        if (!e.alive) {
+        e.alertBadge.visible = false;
+        if (e.falling) {
+        e.fallAngle += 0.075;
+        e.rig.pivot.rotation.x = Math.min(Math.PI / 2, e.fallAngle);
+        if (e.rig.pivot.rotation.x >= Math.PI / 2) {
+        e.falling = false;
+        }
+        }
+        continue;
+        }
+
+        const ePos = e.rig.root.position;
+        const dist = ePos.distanceTo(pPos);
+        const canSee = player.hp > 0 && dist < detectionRadius && hasLineOfSight(ePos, pPos);
+
+        if (canSee) {
+        e.state = "COMBAT";
+        e.lastKnownPos.copy(pPos);
+        e.stateTimer = 3200;
+        e.stuckTimer = 0;
+        } else if (e.state === "COMBAT") {
+        e.state = "SEARCH";
+        e.stateTimer = 2200;
+        e.stuckTimer = 0;
+        }
+
+        let enemyMoving = false;
+
+        if (e.state === "COMBAT") {
+        e.alertBadge.visible = true;
+        e.alertBadge.material.color.setHex(0xef4444);
+
+        const dx = pPos.x - ePos.x;
+        const dz = pPos.z - ePos.z;
+        e.rig.root.rotation.y = Math.atan2(dx, dz);
+
+        // Стрейф вбік у межах свого сектора, щоб не збігатися всім «м'ясом» на гравця
+        e.strafeSwitchTimer -= dt;
+        if (e.strafeSwitchTimer <= 0) {
+        e.strafeDir *= -1;
+        e.strafeSwitchTimer = 1400 + Math.random() * 1200;
+        }
+
+        const invLen = dist > 0.001 ? 1 / dist : 0;
+        const perpX = -dz * invLen * e.strafeDir;
+        const perpZ = dx * invLen * e.strafeDir;
+
+        // М'яка прив'язка до свого опорного сектора (anchorX, anchorZ), щоб позиції залишалися розділеними
+        const homePullX = (e.anchorX - ePos.x) * 0.25;
+        const homePullZ = (e.anchorZ - ePos.z) * 0.25;
+
+        const goalX = ePos.x + perpX * 2.2 + homePullX;
+        const goalZ = ePos.z + perpZ * 2.2 + homePullZ;
+
+        enemyMoving = smartMoveTowards(ePos, goalX, goalZ, 0.042, 0.48, ePos.y, ePos.y + 2.1);
+
+        e.shootTimer += dt;
+        if (canSee && e.shootTimer >= e.shootInterval) {
+        e.shootTimer = 0;
+        enemyFireAtPlayer(e);
+        }
+        } else if (e.state === "SEARCH") {
+        e.alertBadge.visible = true;
+        e.alertBadge.material.color.setHex(0x38bdf8);
+
+        // Перевіряє точку біля останнього контакту, але не виходить далеко за свій сектор
+        const searchGoalX = e.lastKnownPos.x * 0.65 + e.anchorX * 0.35;
+        const searchGoalZ = e.lastKnownPos.z * 0.65 + e.anchorZ * 0.35;
+        const dx = searchGoalX - ePos.x;
+        const dz = searchGoalZ - ePos.z;
+
+        if (Math.hypot(dx, dz) > 0.9) {
+        e.rig.root.rotation.y = Math.atan2(dx, dz);
+        enemyMoving = smartMoveTowards(ePos, searchGoalX, searchGoalZ, 0.05, 0.48, ePos.y, ePos.y + 2.1);
+        if (!enemyMoving) e.stuckTimer += dt;
+        } else {
+        e.rig.root.rotation.y += 0.025;
+        }
+
+        e.stateTimer -= dt;
+        if (e.stateTimer <= 0 || e.stuckTimer > 800) {
+        e.state = "PATROL";
+        e.stuckTimer = 0;
+        }
+        } else if (e.state === "SUSPICIOUS") {
+        e.alertBadge.visible = true;
+        e.alertBadge.material.color.setHex(0xfacc15);
+
+        const dx = e.anchorX - ePos.x;
+        const dz = e.anchorZ - ePos.z;
+        if (Math.hypot(dx, dz) > 0.8) {
+        e.rig.root.rotation.y = Math.atan2(dx, dz);
+        enemyMoving = smartMoveTowards(ePos, e.anchorX, e.anchorZ, 0.045, 0.48, ePos.y, ePos.y + 2.1);
+        }
+
+        e.stateTimer -= dt;
+        if (e.stateTimer <= 0) {
+        e.state = "PATROL";
+        }
+        } else {
+        e.alertBadge.visible = false;
+        const targetPt = e.points[e.pointIndex];
+        const dx = targetPt[0] - ePos.x;
+        const dz = targetPt[1] - ePos.z;
+
+        if (Math.hypot(dx, dz) < 0.5) {
+        e.pointIndex = (e.pointIndex + 1) % e.points.length;
+        e.stuckTimer = 0;
+        } else {
+        e.rig.root.rotation.y = Math.atan2(dx, dz);
+        enemyMoving = smartMoveTowards(ePos, targetPt[0], targetPt[1], 0.042, 0.48, ePos.y, ePos.y + 2.1);
+        if (!enemyMoving) e.stuckTimer += dt;
+        if (e.stuckTimer > 750) {
+        e.pointIndex = (e.pointIndex + 1) % e.points.length;
+        e.stuckTimer = 0;
+        }
+        }
+        }
+
+        if (enemyMoving) e.walkPhase += 0.15;
+        animateLimbs(e.rig, enemyMoving, e.walkPhase, 0);
+        e.alertBadge.position.set(ePos.x, ePos.y + 2.72, ePos.z);
+        }
+
+        for (let i = playerBullets.length - 1; i >= 0; i--) {
+        const b = playerBullets[i];
+        b.position.add(b.userData.vel);
+
+        let hit = collidesObstacle(b.position.x, b.position.z, b.position.y - 0.1, b.position.y + 0.1, 0.14);
+
+        if (!hit) {
+        for (let e of enemies) {
+        if (!e.alive) continue;
+        const eCenter = new THREE.Vector3(
+        e.rig.root.position.x,
+        e.rig.root.position.y + 1.25,
+        e.rig.root.position.z
+        );
+        if (b.position.distanceTo(eCenter) < 1.05) {
+        e.hp -= 20;
+        hit = true;
+        e.lastKnownPos.copy(pPos);
+        if (e.hp <= 0) {
+        e.alive = false;
+        e.falling = true;
+        score += 25;
+        updateHUD();
+        } else {
+        e.state = "COMBAT";
+        }
+        break;
+        }
+        }
+        }
+
+        if (hit || Math.abs(b.position.x) > 32 || Math.abs(b.position.z) > 32) {
+        scene.remove(b);
+        playerBullets.splice(i, 1);
+        }
+        }
+
+        for (let i = enemyBullets.length - 1; i >= 0; i--) {
+        const eb = enemyBullets[i];
+        eb.position.add(eb.userData.vel);
+
+        let hit = collidesObstacle(eb.position.x, eb.position.z, eb.position.y - 0.1, eb.position.y + 0.1, 0.14);
+
+        if (!hit && player.hp > 0) {
+        const pFoot = pPos.y;
+        const pTop = pPos.y + (player.crouching ? 1.12 : 2.2);
+        const pMidY = (pFoot + pTop) / 2;
+        const pCenter = new THREE.Vector3(pPos.x, pMidY, pPos.z);
+        const hitRadius = player.crouching ? 0.65 : 0.85;
+
+        if (eb.position.distanceTo(pCenter) < hitRadius) {
+        player.hp -= 10;
+        hit = true;
+        updateHUD();
+        }
+        }
+
+        if (hit || Math.abs(eb.position.x) > 32 || Math.abs(eb.position.z) > 32) {
+        scene.remove(eb);
+        enemyBullets.splice(i, 1);
+        }
+        }
+
+        // --- СТАБІЛЬНА КАМЕРА З ВИНОСОМ У БІК ПРИЦІЛУ (БЕЗ "ПАДІННЯ" ВНИЗ) ---
+        const aimOffsetX = THREE.MathUtils.clamp((aimPoint.x - pPos.x) * 0.28, -4.5, 4.5);
+        const aimOffsetZ = THREE.MathUtils.clamp((aimPoint.z - pPos.z) * 0.22, -3.5, 3.5);
+
+        // Фіксуємо висоту камери над підлогою (з плавною корекцією лише на присід/стрибок), щоб вона не «падала»
+        const desiredCamX = THREE.MathUtils.clamp(pPos.x + aimOffsetX, -22, 22);
+        const desiredCamY = Math.max(9.2, pPos.y * 0.45 + (player.crouching ? 9.4 : 10.6));
+        const desiredCamZ = THREE.MathUtils.clamp(pPos.z + 10.5 + aimOffsetZ, -14, 29);
+
+        smoothCamPos.lerp(new THREE.Vector3(desiredCamX, desiredCamY, desiredCamZ), 0.1);
+        camera.position.copy(smoothCamPos);
+
+        const desiredLookX = pPos.x + aimOffsetX * 0.7;
+        const desiredLookY = pPos.y * 0.35 + (player.crouching ? 0.9 : 1.3);
+        const desiredLookZ = pPos.z - 2.5 + aimOffsetZ * 0.7;
+
+        smoothLookAt.lerp(new THREE.Vector3(desiredLookX, desiredLookY, desiredLookZ), 0.14);
+        camera.lookAt(smoothLookAt);
+
+        renderer.render(scene, camera);
+        }
+
+        spawnEnemies();
+        updateHUD();
+        animate(performance.now());
+    </script>
+</body>
+</html>
